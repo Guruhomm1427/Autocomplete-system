@@ -12,20 +12,9 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
-import java.sql.CallableStatement;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.util.ArrayList;
 import java.util.List;
 
 public class Main extends Application {
-
-    // MySQL database connection details
-    private static final String DB_URL = "jdbc:mysql://localhost:3306/sentence_builder";
-    private static final String DB_USER = "root";
-    private static final String DB_PASSWORD = "your_password";
 
     private VBox dynamicArea;
 
@@ -133,7 +122,7 @@ public class Main extends Application {
                 return;
             }
 
-            List<String> result = getSuggestions(newText.trim());
+            List<String> result = WordService.getSuggestions(newText.trim());
             suggestions.getItems().setAll(result);
             nextWordLabel.setVisible(false);
             nextWordsList.setVisible(false);
@@ -145,7 +134,7 @@ public class Main extends Application {
             if (selectedWord != null) {
                 input.setText(selectedWord);
 
-                List<String> nextWords = getNextWords(selectedWord);
+                List<String> nextWords = BigramService.getNextWords(selectedWord);
                 nextWordsList.getItems().setAll(nextWords);
 
                 if (!nextWords.isEmpty()) {
@@ -161,7 +150,7 @@ public class Main extends Application {
                 String currentText = input.getText().trim();
                 input.setText(currentText + " " + selectedNextWord);
 
-                List<String> nextWords = getNextWords(selectedNextWord);
+                List<String> nextWords = BigramService.getNextWords(selectedNextWord);
                 nextWordsList.getItems().setAll(nextWords);
             }
         });
@@ -218,7 +207,7 @@ public class Main extends Application {
         generateButton.setOnAction(e -> {
             try {
                 int maxWords = Integer.parseInt(maxWordsField.getText().trim());
-                String sentence = generateSentence(maxWords);
+                String sentence = SentenceService.generateSentence(maxWords);
 
                 if (sentence != null && !sentence.isEmpty()) {
                     sentenceArea.setText(sentence);
@@ -233,88 +222,6 @@ public class Main extends Application {
         });
 
         dynamicArea.getChildren().addAll(prompt, maxWordsField, generateButton, sentenceArea, statusLabel);
-    }
-
-    // DATABASE CONNECTION
-    private Connection connect() throws Exception {
-        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
-    }
-
-    // AUTOCOMPLETE SUGGESTIONS FROM word TABLE
-    private List<String> getSuggestions(String prefix) {
-        List<String> suggestions = new ArrayList<>();
-
-        String sql = "SELECT word_text FROM word WHERE word_text LIKE ? ORDER BY total_count DESC LIMIT 10";
-
-        try (Connection conn = connect();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, prefix.toLowerCase() + "%");
-            ResultSet rs = stmt.executeQuery();
-
-            while (rs.next()) {
-                suggestions.add(rs.getString("word_text"));
-            }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        return suggestions;
-    }
-
-    // NEXT WORD SUGGESTIONS FROM word_follows TABLE
-    private List<String> getNextWords(String currentWord) {
-        List<String> nextWords = new ArrayList<>();
-
-        String sql = """
-                SELECT w2.word_text
-                FROM word_follows wf
-                JOIN word w1 ON wf.word_id = w1.id
-                JOIN word w2 ON wf.next_word_id = w2.id
-                WHERE w1.word_text = ?
-                ORDER BY wf.follow_count DESC
-                LIMIT 5
-                """;
-
-        try (Connection conn = connect();
-             PreparedStatement stmt = conn.prepareStatement(sql)) {
-
-            stmt.setString(1, currentWord.toLowerCase());
-            ResultSet rs = stmt.executeQuery();
-
-            while (rs.next()) {
-                nextWords.add(rs.getString("word_text"));
-            }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        return nextWords;
-    }
-
-    // CALL STORED PROCEDURE sp_generate_bigram_sentence(max_words)
-    private String generateSentence(int maxWords) {
-        String sentence = "";
-
-        String sql = "{CALL sp_generate_bigram_sentence(?)}";
-
-        try (Connection conn = connect();
-             CallableStatement stmt = conn.prepareCall(sql)) {
-
-            stmt.setInt(1, maxWords);
-            ResultSet rs = stmt.executeQuery();
-
-            if (rs.next()) {
-                sentence = rs.getString(1);
-            }
-
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
-        return sentence;
     }
 
     public static void main(String[] args) {
